@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bunny Turtle">
+<title>Bunny Turtle</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:#BFE8A8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vmin;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-family:sans-serif}
+#board{display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:2.5vmin;width:min(92vw,70vh);height:min(92vw,70vh);flex:none}
+#board button{min-width:0;min-height:0;overflow:hidden;border:0;border-radius:24%;background:#FFFDF2;box-shadow:0 1.2vmin 0 #7FBE6A;font-size:min(18vw,15vh);line-height:1;padding:0;cursor:pointer}
+#board span{display:block;animation:pop .35s ease-out}
+#board .hint{background:#FFE268;animation:wiggle .7s infinite}
+@keyframes wiggle{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+#board .win{background:#FFE268}
+#board .win span{animation:dance .6s infinite}
+#again{width:14vmin;height:14vmin;border-radius:50%;border:0;background:#2F7D32;color:#fff;font-size:9vmin;visibility:hidden}
+@keyframes pop{from{transform:scale(0)}70%{transform:scale(1.2)}}
+@keyframes dance{25%{transform:translateY(-15%) rotate(-12deg)}75%{transform:translateY(-15%) rotate(12deg)}}
+</style>
+</head>
+<body>
+<div id="board"></div>
+<button id="again" aria-label="Play again">↻</button>
+<script>
+const board=document.getElementById('board'),again=document.getElementById('again');
+const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let cells,busy,timer,audio,idle;
+
+function say(text,pitch){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='en-US';u.pitch=pitch;u.rate=.9;
+  speechSynthesis.speak(u);
+}
+
+function stopHint(){
+  clearTimeout(idle);
+  const h=board.querySelector('.hint');
+  if(h)h.classList.remove('hint');
+}
+
+// After 5 seconds with no tap, wiggle a free square
+function waitForTap(){
+  stopHint();
+  idle=setTimeout(()=>{
+    const open=cells.map((c,i)=>c?-1:i).filter(i=>i>=0);
+    board.children[open[Math.floor(Math.random()*open.length)]].classList.add('hint');
+    say('Tap here!',1.4);
+    idle=setTimeout(waitForTap,4000);
+  },5000);
+}
+
+function tone(notes,type){
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    audio.resume();
+    notes.forEach((f,i)=>{
+      const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.13;
+      o.type=type;o.frequency.value=f;
+      g.gain.setValueAtTime(.25,t);
+      g.gain.exponentialRampToValueAtTime(.001,t+.25);
+      o.connect(g);g.connect(audio.destination);
+      o.start(t);o.stop(t+.25);
+    });
+  }catch(e){}
+}
+
+function reset(){
+  clearTimeout(timer);
+  cells=Array(9).fill('');busy=false;
+  again.style.visibility='hidden';
+  board.innerHTML='';
+  cells.forEach((_,i)=>{
+    const b=document.createElement('button');
+    b.setAttribute('aria-label','Square '+(i+1));
+    b.onclick=()=>tap(i);
+    board.appendChild(b);
+  });
+  waitForTap();
+}
+
+function place(i,who){
+  cells[i]=who;
+  board.children[i].innerHTML='<span>'+who+'</span>';
+  const win=lines.find(l=>l.every(x=>cells[x]===who));
+  if(win){
+    win.forEach(x=>board.children[x].classList.add('win'));
+    tone([523,659,784,1047],'triangle');
+  }
+  if(win||cells.every(Boolean)){
+    busy=true;
+    stopHint();
+    if(!win)say('Good game!',1.2);
+    else if(who==='🐰')say('You win! Yay!',1.5);
+    else say('Aw, you lose. Try again!',1);
+    again.style.visibility='visible';
+    timer=setTimeout(reset,6000);
+    return true;
+  }
+  return false;
+}
+
+function tap(i){
+  if(busy||cells[i])return;
+  stopHint();
+  tone([440,700],'sine');
+  if(place(i,'🐰'))return;
+  busy=true;
+  timer=setTimeout(turtle,800);
+}
+
+// The turtle picks at random, so the child wins often
+function turtle(){
+  const open=cells.map((c,i)=>c?-1:i).filter(i=>i>=0);
+  tone([180,130],'sine');
+  if(!place(open[Math.floor(Math.random()*open.length)],'🐢')){busy=false;waitForTap();}
+}
+
+again.onclick=reset;
+reset();
+</script>
+</body>
+</html>
